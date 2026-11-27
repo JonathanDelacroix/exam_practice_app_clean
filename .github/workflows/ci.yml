@@ -109,14 +109,14 @@ jobs:
       # Audit de sécurité des images (OS + dépendances). Rapport uniquement :
       # passer exit-code à '1' pour bloquer le pipeline sur une faille critique.
       - name: Scan Trivy — backend
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.NS }}/task-backend:${{ github.sha }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '0'
       - name: Scan Trivy — frontend
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.NS }}/task-frontend:${{ github.sha }}
           severity: CRITICAL,HIGH
