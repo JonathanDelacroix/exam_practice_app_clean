@@ -1,17 +1,41 @@
-# Routage des alertes. Remplacer l'URL du webhook par celle de votre canal
-# (Slack, Discord, Teams, ou un relais e-mail).
+# Routage des alertes selon l'environnement (label "environment" ajouté par Prometheus).
+#
+#   production : alertes critiques → astreinte, relance toutes les 30 min
+#   preprod    : tout va au canal de l'équipe, relance toutes les 12 h, pas d'astreinte
+#
+# Remplacer les URL de webhook par celles de vos canaux (Slack, Discord, Teams...).
 route:
-  receiver: equipe-ops
-  group_by: [alertname]
+  receiver: equipe-dev
+  group_by: [alertname, environment]
   group_wait: 30s
-  repeat_interval: 4h
+  group_interval: 5m
+  repeat_interval: 12h
   routes:
-    - matchers: [severity="critical"]
-      receiver: equipe-ops
+    - matchers: [environment="production", severity="critical"]
+      receiver: astreinte-prod
       repeat_interval: 30m
+    - matchers: [environment="production"]
+      receiver: equipe-ops
+      repeat_interval: 4h
+    - matchers: [environment="preprod"]
+      receiver: equipe-dev
+
+# Pendant que l'API est down, inutile d'envoyer aussi latence / erreurs.
+inhibit_rules:
+  - source_matchers: [alertname="ApiDown"]
+    target_matchers: [alertname=~"HighLatencyP95|HighErrorRate"]
+    equal: [environment]
 
 receivers:
+  - name: astreinte-prod
+    webhook_configs:
+      - url: http://example.invalid/webhook-astreinte-a-remplacer
+        send_resolved: true
   - name: equipe-ops
     webhook_configs:
-      - url: http://example.invalid/webhook-a-remplacer
+      - url: http://example.invalid/webhook-ops-a-remplacer
+        send_resolved: true
+  - name: equipe-dev
+    webhook_configs:
+      - url: http://example.invalid/webhook-dev-a-remplacer
         send_resolved: true

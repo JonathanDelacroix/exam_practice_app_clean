@@ -1,0 +1,28 @@
+# Reverse proxy HTTPS devant le frontend nginx.
+#
+# Caddy obtient et RENOUVELLE AUTOMATIQUEMENT un certificat Let's Encrypt pour
+# {$DOMAIN} (challenge HTTP-01 sur le port 80 : le DNS doit déjà pointer vers
+# ce serveur). Le port 80 redirige automatiquement vers HTTPS.
+#
+# CADDY_GLOBAL_OPTIONS :
+#   - préprod / prod : "email ops@mes-taches.fr" (avertissements d'expiration)
+#   - test local     : "local_certs" (autorité de certification interne de Caddy)
+{
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	reverse_proxy frontend:8080
+
+	log {
+		output stdout
+		format json
+	}
+}

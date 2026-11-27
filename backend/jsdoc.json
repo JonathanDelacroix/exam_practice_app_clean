@@ -1,0 +1,14 @@
+{
+  "source": {
+    "include": ["app.js", "server.js", "config", "middleware", "models", "routes", "utils"],
+    "includePattern": "[.]js$"
+  },
+  "tags": { "allowUnknownTags": true },
+  "opts": {
+    "destination": "../docs/code/backend",
+    "recurse": true,
+    "encoding": "utf8",
+    "readme": "../docs/API.md"
+  },
+  "templates": { "default": { "includeDate": false } }
+}

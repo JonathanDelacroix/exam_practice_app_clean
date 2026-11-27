@@ -1,17 +1,21 @@
-# Pipeline CI/CD
-#  1. Installe les dépendances      (npm ci)
-#  2. Lance les tests + audit       (jest, npm audit)
-#  3. Construit les images Docker
-#  4. Pousse les images sur Docker Hub (uniquement sur main)
-#  5. Déploie sur le serveur        (uniquement sur main, si configuré)
+# Pipeline CI/CD — deux environnements
 #
-# Secrets GitHub à créer : DOCKERHUB_USERNAME, DOCKERHUB_TOKEN
-# (+ DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY pour l'étape de déploiement)
+#   Pull request      → tests + audit + build des images (rien n'est déployé)
+#   push sur develop  → … + push images tag "preprod"  → déploiement PRÉPRODUCTION
+#   push sur main     → … + push images tag "latest"   → déploiement PRODUCTION
+#                         (environnement GitHub "production" : validation manuelle requise)
+#
+# Secrets GitHub (Settings → Secrets and variables → Actions) :
+#   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN          → push des images (optionnel)
+#   DEPLOY_SSH_KEY + secrets d'environnement :
+#     environnement "preprod"    : DEPLOY_HOST, DEPLOY_USER
+#     environnement "production" : DEPLOY_HOST, DEPLOY_USER
+# Variable : DEPLOY_ENABLED=true pour activer les étapes de déploiement.
 name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 permissions:
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend — tests & audit
+    name: Backend — tests, audit & doc
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -35,9 +39,15 @@ jobs:
       - run: npm test -- --ci
       - name: Audit des dépendances de production
         run: npm audit --omit=dev --audit-level=high
+      - name: Génération de la documentation (JSDoc)
+        run: npm run docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: documentation-backend
+          path: docs/code/backend
 
   frontend:
-    name: Frontend — tests, audit & build
+    name: Frontend — tests, audit, build & doc
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,61 +68,123 @@ jobs:
       - run: npm run build
         env:
           CI: true
+      - name: Génération de la documentation
+        run: npm run docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: documentation-frontend
+          path: docs/code/frontend
 
   docker:
-    name: Build & push des images
+    name: Images Docker — build, scan & push
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     env:
-      # Push seulement sur main ET si les secrets Docker Hub sont configurés
-      # (sinon les images sont construites pour vérification, sans être envoyées).
-      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.DOCKERHUB_USERNAME != '' }}
+      # Push uniquement sur main / develop ET si les secrets Docker Hub existent
+      PUSH: ${{ github.event_name == 'push' && secrets.DOCKERHUB_USERNAME != '' }}
+      NS: ${{ secrets.DOCKERHUB_USERNAME || 'local' }}
+      # Tag d'environnement : develop → preprod, main → latest
+      ENV_TAG: ${{ github.ref == 'refs/heads/main' && 'latest' || 'preprod' }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+
+      - name: Build backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          load: true
+          tags: ${{ env.NS }}/task-backend:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          load: true
+          tags: ${{ env.NS }}/task-frontend:${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      # Audit de sécurité des images (OS + dépendances). Rapport uniquement :
+      # passer exit-code à '1' pour bloquer le pipeline sur une faille critique.
+      - name: Scan Trivy — backend
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.NS }}/task-backend:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+      - name: Scan Trivy — frontend
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.NS }}/task-frontend:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+
       - name: Connexion à Docker Hub
         if: env.PUSH == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Image backend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./backend
-          push: ${{ env.PUSH == 'true' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-backend:latest
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-backend:${{ github.sha }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
-      - name: Image frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          push: ${{ env.PUSH == 'true' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-frontend:latest
-            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-frontend:${{ github.sha }}
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+      - name: Push des images (tag SHA + tag d'environnement)
+        if: env.PUSH == 'true'
+        run: |
+          for img in task-backend task-frontend; do
+            docker tag "$NS/$img:${{ github.sha }}" "$NS/$img:$ENV_TAG"
+            docker push "$NS/$img:${{ github.sha }}"
+            docker push "$NS/$img:$ENV_TAG"
+          done
 
-  deploy:
-    name: Déploiement
+  deploy-preprod:
+    name: Déploiement PRÉPRODUCTION
     needs: docker
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    environment: production
+    environment:
+      name: preprod
+      url: https://preprod.mes-taches.fr
     steps:
-      - name: Mise à jour des conteneurs sur le serveur
-        uses: appleboy/ssh-action@v1
+      - uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
-            cd /opt/task-app
+            cd /opt/task-app && git pull --ff-only
             export TAG=${{ github.sha }}
-            docker compose pull backend frontend
-            docker compose up -d --no-build
-            docker image prune -f
+            C="docker compose -p task-preprod --env-file environments/preprod.env --profile https --profile monitoring"
+            $C pull backend frontend && $C up -d --no-build
+            sleep 15 && curl -fsS https://preprod.mes-taches.fr/api/health
+
+  deploy-production:
+    name: Déploiement PRODUCTION
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # Règle de protection sur l'environnement "production" : un relecteur doit approuver
+    environment:
+      name: production
+      url: https://app.mes-taches.fr
+    steps:
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd /opt/task-app && git pull --ff-only
+            C="docker compose -p task-production --env-file environments/production.env --profile https --profile monitoring"
+            PREVIOUS=$(cat .deployed-tag 2>/dev/null || echo latest)
+            export TAG=${{ github.sha }}
+            $C pull backend frontend && $C up -d --no-build
+            sleep 15
+            if curl -fsS https://app.mes-taches.fr/api/health; then
+              echo "$TAG" > .deployed-tag
+            else
+              echo "Health check KO : rollback vers $PREVIOUS"
+              export TAG=$PREVIOUS && $C up -d --no-build
+              exit 1
+            fi

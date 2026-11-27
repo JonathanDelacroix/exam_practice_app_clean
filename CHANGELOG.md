@@ -6,6 +6,26 @@ Les identifiants (B1, S1…) renvoient au [rapport détaillé](docs/RAPPORT.md).
 
 ## [Non publié]
 
+## [1.2.0] — 2026-11-27
+
+### Ajouté
+- **Deux environnements**, préproduction et production : même `docker-compose.yml`, fichiers `environments/preprod.env` et `environments/production.env` (modèles `*.env.example`), projets Compose isolés (base, logs, métriques séparés).
+- **HTTPS** : reverse proxy Caddy (`deploy/Caddyfile`) avec certificat Let's Encrypt installé et renouvelé automatiquement, redirection HTTP → HTTPS, HSTS ; procédure de vérification des certificats (`docs/ENVIRONNEMENTS.md`).
+- **Journal d'audit** `audit.log` (`logger.audit()`) : inscriptions, connexions réussies et échouées, suppressions, accès refusés à la tâche d'un autre utilisateur.
+- Label `environment` sur tous les logs, métriques et alertes ; routage Alertmanager par environnement (astreinte en prod, équipe de développement en préprod) ; règle d'inhibition.
+- Uptime Kuma : sonde externe et alerte d'expiration du certificat.
+- CI/CD : `develop` → préprod, `main` → production avec validation manuelle, retour arrière automatique si `/api/health` échoue, scan Trivy des images, génération de la documentation.
+- **Documentation générée depuis le code** : `npm run docs` (JSDoc pour le backend, documentation.js pour le frontend React) → `docs/code/`.
+- `deploy/setup-server.sh` (sécurisation du serveur : SSH par clé, ufw, fail2ban, mises à jour automatiques) et `deploy/backup-mongo.sh` (sauvegarde MongoDB avec rétention).
+- `docs/ENVIRONNEMENTS.md` (E23).
+
+### Modifié
+- `docs/ARCHITECTURE.md` : choix argumenté d'une solution cloud (serveurs Scaleway + Docker Compose) aligné sur ce qui est réellement mis en œuvre.
+- Les outils de supervision n'écoutent plus que sur `127.0.0.1` (accès par tunnel SSH).
+- `TRUST_PROXY` accepte un nombre de proxys (2 = Caddy + nginx).
+- Limitation de débit : seules les tentatives échouées sont comptées.
+- Images Docker et CI sur Node 24 LTS.
+
 ## [1.1.0] — 2026-11-27
 
 ### Sécurité

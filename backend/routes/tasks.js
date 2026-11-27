@@ -10,6 +10,7 @@
 const express = require('express');
 const { body, param } = require('express-validator');
 const auth = require('../middleware/auth');
+const logger = require('../utils/logger');
 const Task = require('../models/Task');
 const { handleValidation, asyncHandler, stripTags } = require('../middleware/validate');
 
@@ -102,7 +103,10 @@ router.put(
       { $set: updates },
       { new: true, runValidators: true }
     );
-    if (!task) return res.status(404).json({ msg: 'Tâche introuvable' });
+    if (!task) {
+      logger.audit('task.update.denied', { userId: req.user.id, taskId: req.params.id, ip: req.ip });
+      return res.status(404).json({ msg: 'Tâche introuvable' });
+    }
     return res.json(task);
   })
 );
@@ -121,7 +125,12 @@ router.delete(
   handleValidation,
   asyncHandler(async (req, res) => {
     const task = await Task.findOneAndDelete({ _id: req.params.id, user: req.user.id });
-    if (!task) return res.status(404).json({ msg: 'Tâche introuvable' });
+    if (!task) {
+      // Tentative sur une tâche inexistante ou d'un autre utilisateur : tracée (possible IDOR)
+      logger.audit('task.delete.denied', { userId: req.user.id, taskId: req.params.id, ip: req.ip });
+      return res.status(404).json({ msg: 'Tâche introuvable' });
+    }
+    logger.audit('task.delete', { userId: req.user.id, taskId: req.params.id, ip: req.ip });
     return res.json({ msg: 'Tâche supprimée', id: req.params.id });
   })
 );

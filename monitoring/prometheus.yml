@@ -1,6 +1,10 @@
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
+  # Ajouté à toutes les alertes envoyées : Alertmanager route selon l'environnement.
+  # ${APP_ENV} est remplacé au démarrage (option --enable-feature=expand-external-labels).
+  external_labels:
+    environment: ${APP_ENV}
 
 rule_files:
   - /etc/prometheus/alerts.yml
@@ -11,7 +15,7 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
-  # API Express : métriques exposées par prom-client sur /metrics
+  # API Express : métriques exposées par prom-client sur /metrics (réseau interne)
   - job_name: task-api
     metrics_path: /metrics
     static_configs:

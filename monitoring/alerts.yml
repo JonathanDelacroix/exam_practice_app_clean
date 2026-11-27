@@ -8,7 +8,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "API injoignable"
+          summary: "[{{ $externalLabels.environment }}] API injoignable"
           description: "Prometheus ne parvient plus à joindre l'API depuis 1 minute."
 
       - alert: HighLatencyP95
@@ -20,7 +20,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Latence p95 > 500 ms"
+          summary: "[{{ $externalLabels.environment }}] Latence p95 > 500 ms"
           description: "95 % des requêtes prennent plus de {{ $value | humanizeDuration }} depuis 5 min."
 
       - alert: HighErrorRate
@@ -31,7 +31,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Taux d'erreur 5xx > 5 %"
+          summary: "[{{ $externalLabels.environment }}] Taux d'erreur 5xx > 5 %"
           description: "{{ $value | humanizePercentage }} des requêtes échouent en erreur serveur."
 
       - alert: BruteForceSuspected
@@ -40,7 +40,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Pic d'échecs de connexion"
+          summary: "[{{ $externalLabels.environment }}] Pic d'échecs de connexion"
           description: "Plus de 30 échecs de login par minute : attaque par force brute possible."
 
       - alert: HighMemoryUsage
@@ -49,5 +49,5 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Mémoire de l'API > 400 Mo"
+          summary: "[{{ $externalLabels.environment }}] Mémoire de l'API > 400 Mo"
           description: "Possible fuite mémoire."

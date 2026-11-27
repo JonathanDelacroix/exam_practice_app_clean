@@ -7,7 +7,8 @@
  *
  * Variables d'environnement :
  * - `LOG_LEVEL` : niveau minimum (défaut `info`, `debug` en développement)
- * - `LOG_DIR`   : si défini, écrit aussi dans `error.log` et `combined.log`
+ * - `LOG_DIR`   : si défini, écrit aussi dans `error.log`, `combined.log` et `audit.log`
+ * - `APP_ENV`   : nom de l'environnement (`preprod`, `production`...) ajouté à chaque log
  *
  * @module utils/logger
  */
@@ -15,6 +16,10 @@ const path = require('path');
 const winston = require('winston');
 
 const env = process.env.NODE_ENV || 'development';
+const appEnv = process.env.APP_ENV || env;
+
+/** Ne garde que les entrées du journal d'audit (category = "audit"). */
+const auditOnly = winston.format((info) => (info.category === 'audit' ? info : false));
 const isProd = env === 'production';
 
 const transports = [
@@ -37,6 +42,13 @@ if (process.env.LOG_DIR) {
       filename: path.join(process.env.LOG_DIR, 'combined.log'),
       maxsize: 10 * 1024 * 1024,
       maxFiles: 5,
+    }),
+    // Journal d'audit séparé : conservé plus longtemps, consulté en cas d'incident
+    new winston.transports.File({
+      filename: path.join(process.env.LOG_DIR, 'audit.log'),
+      format: winston.format.combine(auditOnly(), winston.format.json()),
+      maxsize: 10 * 1024 * 1024,
+      maxFiles: 20,
     })
   );
 }
@@ -49,7 +61,7 @@ const logger = winston.createLogger({
     winston.format.errors({ stack: true }),
     winston.format.json()
   ),
-  defaultMeta: { service: 'task-api' },
+  defaultMeta: { service: 'task-api', env: appEnv },
   transports,
 });
 
@@ -57,5 +69,15 @@ const logger = winston.createLogger({
 logger.stream = {
   write: (message) => logger.http(message.trim()),
 };
+
+/**
+ * Journal d'audit : trace QUI a fait QUOI, QUAND et D'OÙ sur les actions
+ * sensibles (connexions, inscriptions, suppressions). Écrit dans `audit.log`.
+ *
+ * @param {string} action identifiant de l'événement (ex. `auth.login.failure`)
+ * @param {object} [details] contexte : userId, ip, ressource concernée...
+ * @example logger.audit('task.delete', { userId, taskId, ip: req.ip });
+ */
+logger.audit = (action, details = {}) => logger.info(action, { category: 'audit', action, ...details });
 
 module.exports = logger;

@@ -21,7 +21,7 @@ function handleValidation(req, res, next) {
  * middleware d'erreur Express (Express 4 ne le fait pas tout seul).
  *
  * @param {Function} fn handler `(req, res, next) => Promise`
- * @returns {import('express').RequestHandler}
+ * @returns {express.RequestHandler}
  */
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 

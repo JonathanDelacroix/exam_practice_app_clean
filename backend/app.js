@@ -17,7 +17,9 @@ const isTest = process.env.NODE_ENV === 'test';
 
 // Derrière nginx / un load balancer : nécessaire pour que req.ip (rate limit,
 // logs) soit l'IP réelle du client et non celle du proxy.
-if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+// TRUST_PROXY = nombre de proxys de confiance (1 = nginx, 2 = Caddy + nginx).
+const trustedProxies = Number(process.env.TRUST_PROXY) || 0;
+if (trustedProxies > 0) app.set('trust proxy', trustedProxies);
 app.disable('x-powered-by');
 
 // --- Sécurité ---------------------------------------------------------------

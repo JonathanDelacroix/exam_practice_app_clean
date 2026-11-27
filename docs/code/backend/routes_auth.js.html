@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: routes/auth.js</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: routes/auth.js</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>/**
+ * @file Routes d'authentification : inscription et connexion.
+ *
+ * Base : `/api/auth` — limitée en débit (voir `app.js`) contre le brute-force.
+ *
+ * @module routes/auth
+ */
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { body } = require('express-validator');
+const User = require('../models/User');
+const logger = require('../utils/logger');
+const { handleValidation, asyncHandler } = require('../middleware/validate');
+
+const router = express.Router();
+
+// Hash factice : comparé quand l'utilisateur n'existe pas, pour que le temps
+// de réponse ne révèle pas si un nom d'utilisateur est inscrit.
+const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
+
+/**
+ * Signe un JWT pour l'utilisateur.
+ * @param {string} userId
+ * @returns {string} token signé (HS256), durée de vie `JWT_EXPIRES_IN` (1 h par défaut)
+ */
+function signToken(userId) {
+  return jwt.sign({ user: { id: userId } }, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+  });
+}
+
+const usernameRule = body('username')
+  .isString().withMessage("Le nom d'utilisateur est obligatoire")
+  .trim()
+  .isLength({ min: 3, max: 30 }).withMessage("Le nom d'utilisateur doit faire entre 3 et 30 caractères")
+  .matches(/^[a-zA-Z0-9_.-]+$/).withMessage("Le nom d'utilisateur ne peut contenir que lettres, chiffres, . _ -");
+
+/**
+ * Inscrit un nouvel utilisateur.
+ *
+ * @name POST /api/auth/register
+ * @param {string} req.body.username 3 à 30 caractères `[a-zA-Z0-9_.-]`
+ * @param {string} req.body.password 8 à 128 caractères, au moins une lettre et un chiffre
+ * @returns {201} `{ token }` — l'utilisateur est directement connecté
+ * @returns {400} `{ msg, errors[] }` — champ manquant ou invalide
+ * @returns {409} `{ msg }` — nom d'utilisateur déjà pris
+ * @example
+ * curl -X POST http://localhost:5000/api/auth/register \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"username":"alice","password":"motdepasse1"}'
+ */
+router.post(
+  '/register',
+  usernameRule,
+  body('password')
+    .isString().withMessage('Le mot de passe est obligatoire')
+    .isLength({ min: 8, max: 128 }).withMessage('Le mot de passe doit faire au moins 8 caractères')
+    .matches(/[A-Za-z]/).withMessage('Le mot de passe doit contenir au moins une lettre')
+    .matches(/\d/).withMessage('Le mot de passe doit contenir au moins un chiffre'),
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const { username, password } = req.body;
+
+    if (await User.findOne({ username })) {
+      return res.status(409).json({ msg: "Ce nom d'utilisateur est déjà pris" });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    let user;
+    try {
+      user = await User.create({ username, password: hash });
+    } catch (err) {
+      // Deux inscriptions simultanées : l'index unique MongoDB tranche.
+      if (err.code === 11000) {
+        return res.status(409).json({ msg: "Ce nom d'utilisateur est déjà pris" });
+      }
+      throw err;
+    }
+
+    logger.audit('auth.register', { userId: user.id, username, ip: req.ip });
+    return res.status(201).json({ token: signToken(user.id) });
+  })
+);
+
+/**
+ * Authentifie un utilisateur et renvoie un JWT.
+ *
+ * Le message d'erreur reste volontairement identique que le compte existe ou
+ * non (anti-énumération des comptes) ; le frontend l'affiche clairement.
+ *
+ * @name POST /api/auth/login
+ * @param {string} req.body.username
+ * @param {string} req.body.password
+ * @returns {200} `{ token }`
+ * @returns {400} `{ msg }` — champ manquant
+ * @returns {401} `{ msg }` — identifiants incorrects
+ */
+router.post(
+  '/login',
+  body('username').isString().trim().notEmpty().withMessage("Le nom d'utilisateur est obligatoire"),
+  body('password').isString().notEmpty().withMessage('Le mot de passe est obligatoire'),
+  handleValidation,
+  asyncHandler(async (req, res) => {
+    const { username, password } = req.body;
+
+    const user = await User.findOne({ username });
+    const isMatch = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
+
+    if (!user || !isMatch) {
+      logger.audit('auth.login.failure', { username, ip: req.ip, reason: user ? 'bad_password' : 'unknown_user' });
+      return res.status(401).json({ msg: "Nom d'utilisateur ou mot de passe incorrect" });
+    }
+
+    logger.audit('auth.login.success', { userId: user.id, ip: req.ip });
+    return res.json({ token: signToken(user.id) });
+  })
+);
+
+module.exports = router;
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-app.html">app</a></li><li><a href="module-config_db.html">config/db</a></li><li><a href="module-config_env.html">config/env</a></li><li><a href="module-middleware_auth.html">middleware/auth</a></li><li><a href="module-middleware_metrics.html">middleware/metrics</a></li><li><a href="module-middleware_validate.html">middleware/validate</a></li><li><a href="module-models_Task.html">models/Task</a></li><li><a href="module-models_User.html">models/User</a></li><li><a href="module-routes_auth.html">routes/auth</a></li><li><a href="module-routes_tasks.html">routes/tasks</a></li><li><a href="module-utils_logger.html">utils/logger</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a>
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>

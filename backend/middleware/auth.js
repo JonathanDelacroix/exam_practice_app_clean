@@ -8,7 +8,7 @@ const jwt = require('jsonwebtoken');
  * Extrait le token de la requête. Accepte l'en-tête standard
  * `Authorization: Bearer <token>` et, pour compatibilité, `x-auth-token`.
  *
- * @param {import('express').Request} req
+ * @param {express.Request} req
  * @returns {string|undefined}
  */
 function extractToken(req) {
@@ -21,9 +21,9 @@ function extractToken(req) {
  * Vérifie le JWT et place l'identité de l'utilisateur dans `req.user`.
  * Répond `401 Unauthorized` si le token est absent, invalide ou expiré.
  *
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
+ * @param {express.Request} req
+ * @param {express.Response} res
+ * @param {express.NextFunction} next
  */
 module.exports = function auth(req, res, next) {
   const token = extractToken(req);

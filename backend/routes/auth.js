@@ -79,7 +79,7 @@ router.post(
       throw err;
     }
 
-    logger.info('Nouvel utilisateur inscrit', { userId: user.id });
+    logger.audit('auth.register', { userId: user.id, username, ip: req.ip });
     return res.status(201).json({ token: signToken(user.id) });
   })
 );
@@ -109,10 +109,11 @@ router.post(
     const isMatch = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
 
     if (!user || !isMatch) {
-      logger.warn('Échec de connexion', { username, ip: req.ip });
+      logger.audit('auth.login.failure', { username, ip: req.ip, reason: user ? 'bad_password' : 'unknown_user' });
       return res.status(401).json({ msg: "Nom d'utilisateur ou mot de passe incorrect" });
     }
 
+    logger.audit('auth.login.success', { userId: user.id, ip: req.ip });
     return res.json({ token: signToken(user.id) });
   })
 );

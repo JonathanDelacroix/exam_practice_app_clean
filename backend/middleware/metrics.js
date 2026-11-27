@@ -14,6 +14,9 @@
 const client = require('prom-client');
 
 const register = new client.Registry();
+// Chaque série porte l'environnement (preprod / production) : un même
+// Prometheus ou Grafana peut ainsi distinguer et alerter différemment.
+register.setDefaultLabels({ environment: process.env.APP_ENV || process.env.NODE_ENV || 'development' });
 client.collectDefaultMetrics({ register });
 
 const httpRequestsTotal = new client.Counter({
