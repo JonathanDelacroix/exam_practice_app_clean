@@ -8,8 +8,10 @@
 #                        │                                        │
 #              MongoDB Atlas projet "preprod"          MongoDB Atlas projet "production"
 #
-# HTTPS : certificat TLS automatique et renouvelé par Render (Let's Encrypt),
-#         sur *.onrender.com comme sur un domaine personnalisé.
+# HTTPS : certificat TLS automatique et renouvelé par Render.
+#         *.onrender.com → certificat générique de Render (Google Trust Services) ;
+#         domaine personnalisé → certificat dédié, émis via ACME par Render
+#         (Let's Encrypt ou Google Trust Services, au choix de Render).
 # Déploiement : uniquement quand le pipeline GitHub Actions est vert (checksPass).
 #
 # ⚠️ Les URL *.onrender.com viennent du nom du service. Si un nom est déjà pris,
@@ -53,6 +55,9 @@ services:
   - type: web
     name: mestaches-web-prod
     runtime: static
+    # Domaine personnalisé (DNS DuckDNS : enregistrement A → IP Render)
+    domains:
+      - mestaches-prod.duckdns.org
     branch: main
     buildCommand: cd frontend && npm ci && npm run build
     staticPublishPath: ./frontend/build
@@ -131,6 +136,8 @@ services:
   - type: web
     name: mestaches-web-preprod
     runtime: static
+    domains:
+      - mestaches-preprod.duckdns.org
     branch: develop
     buildCommand: cd frontend && npm ci && npm run build
     staticPublishPath: ./frontend/build
