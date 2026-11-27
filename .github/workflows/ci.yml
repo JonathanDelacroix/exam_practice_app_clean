@@ -64,7 +64,9 @@ jobs:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     env:
-      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Push seulement sur main ET si les secrets Docker Hub sont configurés
+      # (sinon les images sont construites pour vérification, sans être envoyées).
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.DOCKERHUB_USERNAME != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
