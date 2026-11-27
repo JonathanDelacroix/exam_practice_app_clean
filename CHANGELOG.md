@@ -2,9 +2,29 @@
 
 Toutes les modifications notables du projet sont consignées ici.
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versions : [SemVer](https://semver.org/lang/fr/).
-Les identifiants (B1, S1…) renvoient au [rapport détaillé](docs/RAPPORT.md).
+Les identifiants (B1, S1…) renvoient au rapport détaillé (document interne).
 
 ## [Non publié]
+
+## [1.3.0] — 2026-11-27
+
+### Ajouté
+- **Mise en ligne sur Render + MongoDB Atlas** : `render.yaml` décrit les 4 services (site statique et API Docker, en préproduction sur `develop` et en production sur `main`), en région UE (Francfort).
+- Domaines `mestaches-prod.duckdns.org` et `mestaches-preprod.duckdns.org` (enregistrement DNS A vers Render), certificats HTTPS dédiés émis et renouvelés automatiquement (ACME), redirection HTTP → HTTPS, HSTS.
+- Bases Atlas séparées (`mestaches_prod`, `mestaches_preprod`), avec un utilisateur par environnement.
+- Supervision externe UptimeRobot avec alertes e-mail : `/api/health` (API + base) en production, page du site en préproduction.
+- `/metrics` protégé par un jeton (`METRICS_TOKEN`) : réponse 404 sans jeton valide.
+
+### Modifié
+- Déploiement automatique uniquement quand la CI est verte (`autoDeployTrigger: checksPass`).
+- Secrets `JWT_SECRET` et `METRICS_TOKEN` générés par Render, différents par environnement.
+
+### Corrigé
+- CI : la génération JSDoc ne dépend plus de fichiers absents du dépôt.
+- CI : actions GitHub passées en v5 (fin de Node 20), `trivy-action` épinglée par empreinte de commit (v0.36.0).
+
+### Sécurité
+- Documents de travail internes retirés du dépôt et de son historique.
 
 ## [1.2.0] — 2026-11-27
 

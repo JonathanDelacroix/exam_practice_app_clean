@@ -7,17 +7,19 @@ Bienvenue sur le projet d'entraînement pour l'évaluation "Mise en production e
 
 ## 0. Travail réalisé
 
+**En ligne :** production https://mestaches-prod.duckdns.org · préproduction https://mestaches-preprod.duckdns.org
+
 | Compétence | Livrable |
 |------------|----------|
-| E27 Bugs | 12 bugs corrigés — [docs/RAPPORT.md](docs/RAPPORT.md#e27--bugs-détectés-et-corrections) |
-| E28 Sécurité | 8 failles corrigées — [docs/RAPPORT.md](docs/RAPPORT.md#e28--failles-de-sécurité-et-mesures-correctives) |
-| E29 Documentation | JSDoc dans le code, **doc générée** `npm run docs` → [docs/code/](docs/code/), [docs/API.md](docs/API.md), [CHANGELOG.md](CHANGELOG.md) |
-| E21 Choix cloud | [docs/ARCHITECTURE.md §2](docs/ARCHITECTURE.md) |
-| E22 Production sécurisée | [docs/ARCHITECTURE.md §4](docs/ARCHITECTURE.md), [deploy/setup-server.sh](deploy/setup-server.sh), [deploy/backup-mongo.sh](deploy/backup-mongo.sh) |
-| E23 Domaine, DNS, certificats (préprod + prod) | [docs/ENVIRONNEMENTS.md](docs/ENVIRONNEMENTS.md), [deploy/Caddyfile](deploy/Caddyfile), [environments/](environments/) |
-| E24 Conteneurs & CI/CD | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, [.github/workflows/ci.yml](.github/workflows/ci.yml), [deploy.sh](deploy.sh) |
-| E25 Logs & audit (2 env.) | Winston, `audit.log`, npm audit, Trivy — [docs/MONITORING.md §1](docs/MONITORING.md) |
-| E26 Supervision & alertes (2 env.) | Prometheus, Alertmanager, Grafana, Uptime Kuma — [monitoring/](monitoring/), [docs/MONITORING.md §2](docs/MONITORING.md) |
+| E27 Bugs | 12 bugs corrigés (B1 à B12, voir [CHANGELOG.md](CHANGELOG.md)) |
+| E28 Sécurité | 8 failles corrigées (S1 à S8, voir [CHANGELOG.md](CHANGELOG.md)) |
+| E29 Documentation | JSDoc dans le code, **doc générée** `npm run docs` → [docs/code/](docs/code/), [CHANGELOG.md](CHANGELOG.md) |
+| E21 Choix cloud | Render (région UE) + MongoDB Atlas — [render.yaml](render.yaml) |
+| E22 Production sécurisée | secrets générés par Render, HTTPS forcé, en-têtes de sécurité, conteneur non root — [render.yaml](render.yaml), [deploy/](deploy/) |
+| E23 Domaine, DNS, certificats (préprod + prod) | domaines DuckDNS (A → Render), certificats ACME automatiques ; variante Let's Encrypt : [deploy/Caddyfile](deploy/Caddyfile) |
+| E24 Conteneurs & CI/CD | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, [.github/workflows/ci.yml](.github/workflows/ci.yml), déploiement Render après CI verte |
+| E25 Logs & audit (2 env.) | Winston (JSON, champ `env`), journal d'audit, logs Render par environnement, npm audit, Trivy |
+| E26 Supervision & alertes (2 env.) | UptimeRobot (alertes e-mail), `/metrics` Prometheus protégé ; stack auto-hébergée : [monitoring/](monitoring/) |
 
 ## 1. Installation et Lancement
 
@@ -40,7 +42,7 @@ docker compose --profile monitoring up -d # + Prometheus :9090, Grafana :3001
 cp environments/preprod.env.example environments/preprod.env   # renseigner secrets et domaine
 docker compose -p task-preprod --env-file environments/preprod.env --profile https --profile monitoring up -d
 ```
-Détails : [docs/ENVIRONNEMENTS.md](docs/ENVIRONNEMENTS.md).
+Modèles de variables : [environments/](environments/).
 
 ### Générer la documentation du code
 
