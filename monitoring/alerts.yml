@@ -1,0 +1,53 @@
+# Règles d'alerte Prometheus — détail et procédure de réaction : docs/MONITORING.md
+groups:
+  - name: task-api
+    rules:
+      - alert: ApiDown
+        expr: up{job="task-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API injoignable"
+          description: "Prometheus ne parvient plus à joindre l'API depuis 1 minute."
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{route!="/metrics"}[5m]))
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latence p95 > 500 ms"
+          description: "95 % des requêtes prennent plus de {{ $value | humanizeDuration }} depuis 5 min."
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Taux d'erreur 5xx > 5 %"
+          description: "{{ $value | humanizePercentage }} des requêtes échouent en erreur serveur."
+
+      - alert: BruteForceSuspected
+        expr: sum(rate(http_requests_total{route="/api/auth/login",status=~"401|429"}[5m])) * 60 > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pic d'échecs de connexion"
+          description: "Plus de 30 échecs de login par minute : attaque par force brute possible."
+
+      - alert: HighMemoryUsage
+        expr: process_resident_memory_bytes{job="task-api"} > 400 * 1024 * 1024
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mémoire de l'API > 400 Mo"
+          description: "Possible fuite mémoire."

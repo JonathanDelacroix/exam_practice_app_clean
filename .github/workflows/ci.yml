@@ -1,0 +1,116 @@
+# Pipeline CI/CD
+#  1. Installe les dépendances      (npm ci)
+#  2. Lance les tests + audit       (jest, npm audit)
+#  3. Construit les images Docker
+#  4. Pousse les images sur Docker Hub (uniquement sur main)
+#  5. Déploie sur le serveur        (uniquement sur main, si configuré)
+#
+# Secrets GitHub à créer : DOCKERHUB_USERNAME, DOCKERHUB_TOKEN
+# (+ DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY pour l'étape de déploiement)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend — tests & audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --ci
+      - name: Audit des dépendances de production
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    name: Frontend — tests, audit & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --watchAll=false
+        env:
+          CI: true
+      - name: Audit des dépendances de production
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+        env:
+          CI: true
+
+  docker:
+    name: Build & push des images
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Connexion à Docker Hub
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Image backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: ${{ env.PUSH == 'true' }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-backend:latest
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-backend:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Image frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: ${{ env.PUSH == 'true' }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-frontend:latest
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/task-frontend:${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    name: Déploiement
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Mise à jour des conteneurs sur le serveur
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd /opt/task-app
+            export TAG=${{ github.sha }}
+            docker compose pull backend frontend
+            docker compose up -d --no-build
+            docker image prune -f

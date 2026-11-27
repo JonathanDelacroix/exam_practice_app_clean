@@ -1,0 +1,10 @@
+node_modules/
+build/
+coverage/
+logs/
+*.log
+
+# Secrets : seuls les modèles .env.example sont versionnés
+.env
+.env.*
+!.env.example
