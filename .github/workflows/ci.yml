@@ -29,8 +29,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -41,7 +41,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Génération de la documentation (JSDoc)
         run: npm run docs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: documentation-backend
           path: docs/code/backend
@@ -53,8 +53,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -70,7 +70,7 @@ jobs:
           CI: true
       - name: Génération de la documentation
         run: npm run docs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: documentation-frontend
           path: docs/code/frontend
@@ -86,7 +86,7 @@ jobs:
       # Tag d'environnement : develop → preprod, main → latest
       ENV_TAG: ${{ github.ref == 'refs/heads/main' && 'latest' || 'preprod' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
 
       - name: Build backend
