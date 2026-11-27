@@ -10,7 +10,7 @@ const morgan = require('morgan');
 const mongoose = require('mongoose');
 const { rateLimit } = require('express-rate-limit');
 const logger = require('./utils/logger');
-const { metricsMiddleware, metricsHandler } = require('./middleware/metrics');
+const { metricsMiddleware, metricsHandler, requireMetricsToken } = require('./middleware/metrics');
 
 const app = express();
 const isTest = process.env.NODE_ENV === 'test';
@@ -58,8 +58,10 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Métriques Prometheus : non exposées publiquement (nginx ne proxifie que /api).
-app.get('/metrics', metricsHandler);
+// Métriques Prometheus. Derrière nginx elles ne sont pas exposées (seul /api est
+// proxifié). Sur un hébergeur où l'API est publique (Render), METRICS_TOKEN
+// impose l'en-tête `Authorization: Bearer <token>` ; sans lui → 404.
+app.get('/metrics', requireMetricsToken, metricsHandler);
 
 // --- Routes -------------------------------------------------------------------
 const authLimiter = rateLimit({

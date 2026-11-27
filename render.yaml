@@ -1,0 +1,173 @@
+# Infrastructure Render décrite en code ("Blueprint").
+# Render → New → Blueprint → choisir ce dépôt : les 4 services sont créés d'un coup.
+#
+#   PRÉPRODUCTION (branche develop)          PRODUCTION (branche main)
+#   mestaches-web-preprod  (site statique)   mestaches-web-prod  (site statique)
+#     └─ /api/* ─▶ mestaches-api-preprod       └─ /api/* ─▶ mestaches-api-prod
+#                   (Docker, backend/)                       (Docker, backend/)
+#                        │                                        │
+#              MongoDB Atlas projet "preprod"          MongoDB Atlas projet "production"
+#
+# HTTPS : certificat TLS automatique et renouvelé par Render (Let's Encrypt),
+#         sur *.onrender.com comme sur un domaine personnalisé.
+# Déploiement : uniquement quand le pipeline GitHub Actions est vert (checksPass).
+#
+# ⚠️ Les URL *.onrender.com viennent du nom du service. Si un nom est déjà pris,
+#    Render ajoute un suffixe : reporter alors la vraie URL dans CORS_ORIGINS et
+#    dans la règle de réécriture /api/* ci-dessous.
+
+services:
+  # ============================ PRODUCTION ============================
+  - type: web
+    name: mestaches-api-prod
+    runtime: docker
+    plan: free
+    region: frankfurt # UE (RGPD)
+    branch: main
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: PORT
+        value: "5000"
+      - key: MONGO_URI
+        sync: false # saisi à la main dans Render (chaîne Atlas de PRODUCTION)
+      - key: JWT_SECRET
+        generateValue: true # secret aléatoire généré par Render, jamais dans git
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: CORS_ORIGINS
+        value: https://mestaches-web-prod.onrender.com
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: "1"
+
+  - type: web
+    name: mestaches-web-prod
+    runtime: static
+    branch: main
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: ./frontend/build
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: REACT_APP_API_URL
+        value: /api
+      - key: INLINE_RUNTIME_CHUNK
+        value: "false"
+      - key: GENERATE_SOURCEMAP
+        value: "false"
+      - key: NODE_VERSION
+        value: "24"
+    routes:
+      # Même origine pour le navigateur : pas de CORS, CSP "connect-src 'self'"
+      - type: rewrite
+        source: /api/*
+        destination: https://mestaches-api-prod.onrender.com/api/*
+      # Routage React (SPA)
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+
+  # ========================== PRÉPRODUCTION ==========================
+  - type: web
+    name: mestaches-api-preprod
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: develop
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: preprod
+      - key: PORT
+        value: "5000"
+      - key: MONGO_URI
+        sync: false # chaîne Atlas de PRÉPROD (autre projet, autre utilisateur)
+      - key: JWT_SECRET
+        generateValue: true # différent de la prod
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: CORS_ORIGINS
+        value: https://mestaches-web-preprod.onrender.com
+      - key: LOG_LEVEL
+        value: debug
+      - key: TRUST_PROXY
+        value: "1"
+
+  - type: web
+    name: mestaches-web-preprod
+    runtime: static
+    branch: develop
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: ./frontend/build
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: REACT_APP_API_URL
+        value: /api
+      - key: INLINE_RUNTIME_CHUNK
+        value: "false"
+      - key: GENERATE_SOURCEMAP
+        value: "false"
+      - key: NODE_VERSION
+        value: "24"
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://mestaches-api-preprod.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+

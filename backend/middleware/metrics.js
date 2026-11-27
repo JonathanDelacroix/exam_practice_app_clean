@@ -11,6 +11,7 @@
  *
  * @module middleware/metrics
  */
+const crypto = require('crypto');
 const client = require('prom-client');
 
 const register = new client.Registry();
@@ -57,4 +58,18 @@ async function metricsHandler(req, res) {
   res.end(await register.metrics());
 }
 
-module.exports = { metricsMiddleware, metricsHandler, register };
+/**
+ * Protège `/metrics` quand `METRICS_TOKEN` est défini. Répond 404 (et non 401)
+ * pour ne pas signaler l'existence de la route. Comparaison à temps constant.
+ */
+function requireMetricsToken(req, res, next) {
+  const expected = process.env.METRICS_TOKEN;
+  if (!expected) return next();
+  const given = (req.header('authorization') || '').replace(/^Bearer /, '');
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
+  return res.status(404).json({ msg: 'Route introuvable' });
+}
+
+module.exports = { metricsMiddleware, metricsHandler, requireMetricsToken, register };

@@ -38,6 +38,18 @@ describe('configuration HTTP', () => {
     expect(res.status).toBe(400);
   });
 
+  it('protège /metrics quand METRICS_TOKEN est défini', async () => {
+    process.env.METRICS_TOKEN = 'jeton-de-test';
+    try {
+      expect((await request(app).get('/metrics')).status).toBe(404);
+      expect((await request(app).get('/metrics').set('Authorization', 'Bearer mauvais')).status).toBe(404);
+      const ok = await request(app).get('/metrics').set('Authorization', 'Bearer jeton-de-test');
+      expect(ok.status).toBe(200);
+    } finally {
+      delete process.env.METRICS_TOKEN;
+    }
+  });
+
   it('expose les métriques Prometheus', async () => {
     const res = await request(app).get('/metrics');
     expect(res.status).toBe(200);
